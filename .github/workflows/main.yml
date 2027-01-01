@@ -24,18 +24,31 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Place Dart files in lib/
+        run: |
+          mkdir -p lib
+          if [ -f "main.dart" ] && [ ! -f "lib/main.dart" ]; then
+            cp main.dart lib/main.dart
+          fi
+          if [ -f "firebase_options.dart" ] && [ ! -f "lib/firebase_options.dart" ]; then
+            cp firebase_options.dart lib/firebase_options.dart
+          fi
+
       - name: Generate Android wrapper if missing
         run: |
           if [ ! -d "android" ]; then
+            cp lib/main.dart /tmp/main.dart.bak
+            cp lib/firebase_options.dart /tmp/firebase_options.dart.bak
             flutter create --platforms=android --org com.aynal .
+            cp /tmp/main.dart.bak lib/main.dart
+            cp /tmp/firebase_options.dart.bak lib/firebase_options.dart
           fi
 
       - name: Enable Core Library Desugaring & Permissions
         run: |
           python3 -c "
-          import os, re
+          import os
 
-          # 1. AndroidManifest.xml permissions + boot receivers
           manifest_path = 'android/app/src/main/AndroidManifest.xml'
           txt = open(manifest_path, 'r', encoding='utf-8').read()
           perms = '''
@@ -64,7 +77,6 @@ jobs:
               txt = txt.replace('</application>', receivers + '\n</application>')
           open(manifest_path, 'w', encoding='utf-8').write(txt)
 
-          # 2. build.gradle.kts (Kotlin DSL)
           kts = 'android/app/build.gradle.kts'
           if os.path.exists(kts):
               g = open(kts, 'r', encoding='utf-8').read()
@@ -92,7 +104,6 @@ jobs:
                       g += '\ndependencies {\n    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")\n}\n'
               open(kts, 'w', encoding='utf-8').write(g)
 
-          # 3. build.gradle (Groovy)
           groovy = 'android/app/build.gradle'
           if os.path.exists(groovy):
               g = open(groovy, 'r', encoding='utf-8').read()

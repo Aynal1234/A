@@ -1,0 +1,76 @@
+name: Build RecoveryPulse Flutter APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android wrapper if missing
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android --org com.aynal .
+          fi
+
+      - name: Inject Exact Alarm & Notification Permissions
+        run: |
+          python3 -c "
+          p = 'android/app/src/main/AndroidManifest.xml'
+          txt = open(p, 'r', encoding='utf-8').read()
+          perms = '''
+              <uses-permission android:name=\"android.permission.INTERNET\"/>
+              <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>
+              <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\"/>
+              <uses-permission android:name=\"android.permission.USE_EXACT_ALARM\"/>
+              <uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>
+              <uses-permission android:name=\"android.permission.VIBRATE\"/>
+          '''
+          if 'SCHEDULE_EXACT_ALARM' not in txt:
+              idx = txt.find('>')
+              txt = txt[:idx+1] + perms + txt[idx+1:]
+          if 'ScheduledNotificationBootReceiver' not in txt:
+              receivers = '''
+                  <receiver android:exported=\"false\" android:name=\"com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver\" />
+                  <receiver android:exported=\"false\" android:name=\"com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver\">
+                      <intent-filter>
+                          <action android:name=\"android.intent.action.BOOT_COMPLETED\"/>
+                          <action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/>
+                          <action android:name=\"android.intent.action.QUICKBOOT_POWERON\" />
+                          <action android:name=\"com.htc.intent.action.QUICKBOOT_POWERON\"/>
+                      </intent-filter>
+                  </receiver>
+              '''
+              txt = txt.replace('</application>', receivers + '\n</application>')
+          open(p, 'w', encoding='utf-8').write(txt)
+          "
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build Release APK
+        run: flutter build apk --release --no-tree-shake-icons
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecoveryPulse-Flutter-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          

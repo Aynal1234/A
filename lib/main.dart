@@ -338,11 +338,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final missed = _latestTasks.where((t) => t.status == 'missed').map((t) => t.id).toList();
     final pending = _latestTasks.where((t) => t.status == 'pending').map((t) => t.id).toList();
 
-    final report = 'Done: ${done.isEmpty ? "none" : done.join(", ")}
-'
-        'Missed: ${missed.isEmpty ? "none" : missed.join(", ")}
-'
-        'Pending: ${pending.isEmpty ? "none" : pending.join(", ")}';
+    final report = 'Done: ${done.isEmpty ? "none" : done.join(", ")}\n'
+    'Missed: ${missed.isEmpty ? "none" : missed.join(", ")}\n'
+    'Pending: ${pending.isEmpty ? "none" : pending.join(", ")}';
 
     await Clipboard.setData(ClipboardData(text: report));
     if (mounted) {

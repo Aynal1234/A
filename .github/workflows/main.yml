@@ -30,11 +30,14 @@ jobs:
             flutter create --platforms=android --org com.aynal .
           fi
 
-      - name: Inject Exact Alarm & Notification Permissions
+      - name: Enable Core Library Desugaring & Permissions
         run: |
           python3 -c "
-          p = 'android/app/src/main/AndroidManifest.xml'
-          txt = open(p, 'r', encoding='utf-8').read()
+          import os, re
+
+          # 1. AndroidManifest.xml permissions + boot receivers
+          manifest_path = 'android/app/src/main/AndroidManifest.xml'
+          txt = open(manifest_path, 'r', encoding='utf-8').read()
           perms = '''
               <uses-permission android:name=\"android.permission.INTERNET\"/>
               <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>
@@ -59,7 +62,55 @@ jobs:
                   </receiver>
               '''
               txt = txt.replace('</application>', receivers + '\n</application>')
-          open(p, 'w', encoding='utf-8').write(txt)
+          open(manifest_path, 'w', encoding='utf-8').write(txt)
+
+          # 2. build.gradle.kts (Kotlin DSL)
+          kts = 'android/app/build.gradle.kts'
+          if os.path.exists(kts):
+              g = open(kts, 'r', encoding='utf-8').read()
+              if 'isCoreLibraryDesugaringEnabled' not in g:
+                  if 'compileOptions {' in g:
+                      g = g.replace(
+                          'compileOptions {',
+                          'compileOptions {\n        isCoreLibraryDesugaringEnabled = true',
+                          1
+                      )
+                  else:
+                      g = g.replace(
+                          'android {',
+                          'android {\n    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }',
+                          1
+                      )
+              if 'coreLibraryDesugaring(' not in g:
+                  if 'dependencies {' in g:
+                      g = g.replace(
+                          'dependencies {',
+                          'dependencies {\n    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")',
+                          1
+                      )
+                  else:
+                      g += '\ndependencies {\n    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")\n}\n'
+              open(kts, 'w', encoding='utf-8').write(g)
+
+          # 3. build.gradle (Groovy)
+          groovy = 'android/app/build.gradle'
+          if os.path.exists(groovy):
+              g = open(groovy, 'r', encoding='utf-8').read()
+              if 'coreLibraryDesugaringEnabled' not in g:
+                  if 'compileOptions {' in g:
+                      g = g.replace(
+                          'compileOptions {',
+                          'compileOptions {\n        coreLibraryDesugaringEnabled true',
+                          1
+                      )
+              if 'coreLibraryDesugaring ' not in g:
+                  if 'dependencies {' in g:
+                      g = g.replace(
+                          'dependencies {',
+                          'dependencies {\n    coreLibraryDesugaring \"com.android.tools:desugar_jdk_libs:2.1.4\"',
+                          1
+                      )
+              open(groovy, 'w', encoding='utf-8').write(g)
           "
 
       - name: Get packages
